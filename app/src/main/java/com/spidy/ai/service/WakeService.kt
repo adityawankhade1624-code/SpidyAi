@@ -5,13 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import com.spidy.ai.apps.AppLauncher
+import android.provider.MediaStore
 import com.spidy.ai.data.GeminiClient
 import com.spidy.ai.data.SecureStore
 import com.spidy.ai.data.VoicePrefs
@@ -24,6 +25,9 @@ import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
 import org.vosk.android.StorageService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class WakeService : Service(), RecognitionListener {
 
@@ -45,24 +49,55 @@ class WakeService : Service(), RecognitionListener {
         }
         if (running) return START_NOT_STICKY
         running = true
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(1, notification)
+        installCrashLogger()
+        try {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= 30) {
+                startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(1, notification)
+            }
+            setupVoice()
+            StorageService.unpack(this, "model-en-us", "model",
+                { loaded: Model ->
+                    if (destroyed) {
+                        loaded.close()
+                    } else {
+                        model = loaded
+                        listenForWake()
+                    }
+                },
+                { e -> logCrash("unpack", Exception(e.toString())); stopSelf() })
+        } catch (e: Throwable) {
+            logCrash("onStartCommand", e)
+            stopSelf()
         }
-        setupVoice()
-        StorageService.unpack(this, "model-en-us", "model",
-            { loaded: Model ->
-                if (destroyed) {
-                    loaded.close()
-                } else {
-                    model = loaded
-                    listenForWake()
-                }
-            },
-            { _ -> stopSelf() })
         return START_NOT_STICKY
+    }
+
+    private fun installCrashLogger() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            logCrash("uncaught on ${t.name}", e)
+            prev?.uncaughtException(t, e)
+        }
+    }
+
+    private fun logCrash(where: String, e: Throwable) {
+        try {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val text = "[$stamp] $where\n" + e.stackTraceToString() + "\n"
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "spidy_crash_$stamp.txt")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            contentResolver.update(uri, done, null, null)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun setupVoice() {
@@ -73,12 +108,16 @@ class WakeService : Service(), RecognitionListener {
             override fun onListening() {}
             override fun onSpeakingStart() {}
             override fun onResult(text: String) {
-                val appReply = AppLauncher.tryHandle(this@WakeService, text)
-                if (appReply != null) { voice?.speak(appReply); return }
                 scope.launch {
-                    val reply = GeminiClient.ask(s.apiKey, s.model, text)
-                        .getOrDefault("Abhi jawab nahi mil raha, thodi der baad try karo")
-                    voice?.speak(reply)
+                    try {
+                        val reply = GeminiClient.ask(s.apiKey, s.model, text)
+                            .getOrDefault("Abhi jawab nahi mil raha, thodi der baad try karo")
+                        voice?.speak(reply)
+                    } catch (e: Throwable) {
+                        logCrash("gemini reply", e)
+                        waitingForCommand = false
+                        listenForWake()
+                    }
                 }
             }
             override fun onSpeakingDone() {
@@ -102,31 +141,45 @@ class WakeService : Service(), RecognitionListener {
         try {
             val r = Recognizer(m, 16000f, GRAMMAR)
             wake = SpeechService(r, 16000f).also { it.startListening(this) }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            logCrash("listenForWake", e)
             stopSelf()
         }
     }
 
     private fun stopWake() {
-        wake?.shutdown()
+        try {
+            wake?.shutdown()
+        } catch (e: Throwable) {
+            logCrash("stopWake", e)
+        }
         wake = null
     }
 
-    // Wake word mil gaya: wake listener band karo, "Haan Addie" bolo, phir command suno
     private fun onWakeDetected(hypothesis: String) {
-        if (wake == null || waitingForCommand) return
-        if (PHRASES.none { hypothesis.contains(it) }) return
-        stopWake()
-        waitingForCommand = true
-        voice?.speak("Haan Addie, bolo")
-        // Backup: agar TTS ka onSpeakingDone na aaye to bhi command mic khul jaye
-        main.postDelayed({ startCommand() }, 3000)
+        try {
+            if (wake == null || waitingForCommand) return
+            if (PHRASES.none { hypothesis.contains(it) }) return
+            stopWake()
+            waitingForCommand = true
+            voice?.speak("Haan Addie, bolo")
+            main.postDelayed({ startCommand() }, 3000)
+        } catch (e: Throwable) {
+            logCrash("onWakeDetected", e)
+            waitingForCommand = false
+            listenForWake()
+        }
     }
 
     private fun startCommand() {
         if (!waitingForCommand) return
         waitingForCommand = false
-        voice?.startListening(continuousMode = false)
+        try {
+            voice?.startListening(continuousMode = false)
+        } catch (e: Throwable) {
+            logCrash("startCommand", e)
+            listenForWake()
+        }
     }
 
     override fun onPartialResult(hypothesis: String) {
@@ -139,7 +192,10 @@ class WakeService : Service(), RecognitionListener {
 
     override fun onFinalResult(hypothesis: String) {}
     override fun onTimeout() {}
-    override fun onError(exception: Exception) = stopSelf()
+    override fun onError(exception: Exception) {
+        logCrash("vosk onError", exception)
+        stopSelf()
+    }
 
     private fun buildNotification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -164,7 +220,11 @@ class WakeService : Service(), RecognitionListener {
         scope.cancel()
         main.removeCallbacksAndMessages(null)
         stopWake()
-        voice?.release()
+        try {
+            voice?.release()
+        } catch (e: Throwable) {
+            logCrash("release", e)
+        }
         model?.close()
         super.onDestroy()
     }
