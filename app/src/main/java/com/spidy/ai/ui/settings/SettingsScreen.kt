@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,11 +23,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.spidy.ai.data.SecureStore
+import com.spidy.ai.data.VoicePrefs
 
 @Composable
-fun SettingsScreen(store: SecureStore) {
+fun SettingsScreen(store: SecureStore, voicePrefs: VoicePrefs) {
     var apiKey by remember { mutableStateOf(store.apiKey) }
     var model by remember { mutableStateOf(store.model) }
+    var speed by remember { mutableStateOf(voicePrefs.speechRate) }
+    var pitch by remember { mutableStateOf(voicePrefs.pitch) }
+    var language by remember { mutableStateOf(voicePrefs.language) }
     var status by remember { mutableStateOf("") }
 
     Column(
@@ -37,10 +42,12 @@ fun SettingsScreen(store: SecureStore) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "Gemini Settings",
+            "Settings",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary
         )
+
+        Text("Gemini", style = MaterialTheme.typography.titleMedium)
 
         OutlinedTextField(
             value = apiKey,
@@ -60,10 +67,41 @@ fun SettingsScreen(store: SecureStore) {
             modifier = Modifier.fillMaxWidth()
         )
 
+        Text("Voice", style = MaterialTheme.typography.titleMedium)
+
+        Text("Speed: ${"%.2f".format(speed)}")
+        Slider(
+            value = speed,
+            onValueChange = { speed = it },
+            valueRange = 0.5f..2.0f
+        )
+
+        Text("Pitch: ${"%.2f".format(pitch)}")
+        Slider(
+            value = pitch,
+            onValueChange = { pitch = it },
+            valueRange = 0.5f..2.0f
+        )
+
+        Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Language: $language")
+            OutlinedButton(onClick = {
+                language = if (language == "hi-IN") "en-IN" else "hi-IN"
+            }) {
+                Text("Badlo")
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = {
                 store.apiKey = apiKey
                 store.model = model
+                voicePrefs.speechRate = speed
+                voicePrefs.pitch = pitch
+                voicePrefs.language = language
                 status = "Save ho gaya"
             }) {
                 Text("Save")

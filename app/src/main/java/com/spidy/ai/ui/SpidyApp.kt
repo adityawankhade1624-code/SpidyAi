@@ -25,10 +25,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.spidy.ai.data.SecureStore
+import com.spidy.ai.data.VoicePrefs
 import com.spidy.ai.ui.chat.ChatScreen
 import com.spidy.ai.ui.common.PlaceholderScreen
 import com.spidy.ai.ui.home.HomeScreen
 import com.spidy.ai.ui.settings.SettingsScreen
+import com.spidy.ai.ui.voice.VoiceScreen
 
 enum class SpidyDestination(
     val route: String,
@@ -51,6 +53,7 @@ fun SpidyApp() {
     val currentRoute = backStackEntry?.destination?.route
     val context = LocalContext.current
     val store = remember { SecureStore(context) }
+    val voicePrefs = remember { VoicePrefs(context) }
 
     Scaffold(
         bottomBar = {
@@ -79,11 +82,13 @@ fun SpidyApp() {
             startDestination = SpidyDestination.HOME.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(SpidyDestination.HOME.route) { HomeScreen() }
-            composable(SpidyDestination.CHAT.route) { ChatScreen(store) }
-            composable(SpidyDestination.VOICE.route) {
-                PlaceholderScreen("Voice Assistant", "Wake word aur voice commands Phase 3 mein.")
+            composable(SpidyDestination.HOME.route) {
+                HomeScreen(
+                    onMicClick = { navController.navigate(SpidyDestination.VOICE.route) }
+                )
             }
+            composable(SpidyDestination.CHAT.route) { ChatScreen(store) }
+            composable(SpidyDestination.VOICE.route) { VoiceScreen(store, voicePrefs) }
             composable(SpidyDestination.AUTOMATION.route) {
                 PlaceholderScreen("Automation", "Task automation Phase 8 mein.")
             }
@@ -93,7 +98,7 @@ fun SpidyApp() {
             composable(SpidyDestination.MEMORY.route) {
                 PlaceholderScreen("Memory", "Personal memory Phase 8 mein.")
             }
-            composable(SpidyDestination.SETTINGS.route) { SettingsScreen(store) }
+            composable(SpidyDestination.SETTINGS.route) { SettingsScreen(store, voicePrefs) }
         }
     }
 }

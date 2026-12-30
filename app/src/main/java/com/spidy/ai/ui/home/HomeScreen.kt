@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 private val quickActions = listOf("Play music", "Weather", "Open WhatsApp", "Write code", "Set alarm")
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(onMicClick: () -> Unit = {}) {
     var input by remember { mutableStateOf("") }
 
     Column(
@@ -51,13 +51,13 @@ fun HomeScreen() {
         Spacer(Modifier.height(24.dp))
 
         FilledIconButton(
-            onClick = { /* Voice listening arrives in Phase 3 */ },
+            onClick = onMicClick,
             modifier = Modifier.size(72.dp)
         ) {
             Icon(Icons.Default.Mic, contentDescription = "Voice assistant")
         }
         Text(
-            text = "Voice Phase 3 mein live hoga",
+            text = "Mic dabao aur bolo",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -85,7 +85,7 @@ fun HomeScreen() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             quickActions.forEach { action ->
-                AssistChip(onClick = { /* Phase 4+ */ }, label = { Text(action) })
+                AssistChip(onClick = { }, label = { Text(action) })
             }
         }
     }
