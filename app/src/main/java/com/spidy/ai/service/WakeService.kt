@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import com.spidy.ai.apps.AppLauncher
 import com.spidy.ai.data.GeminiClient
 import com.spidy.ai.data.SecureStore
 import com.spidy.ai.data.VoicePrefs
@@ -72,6 +73,8 @@ class WakeService : Service(), RecognitionListener {
             override fun onListening() {}
             override fun onSpeakingStart() {}
             override fun onResult(text: String) {
+                val appReply = AppLauncher.tryHandle(this@WakeService, text)
+                if (appReply != null) { voice?.speak(appReply); return }
                 scope.launch {
                     val reply = GeminiClient.ask(s.apiKey, s.model, text)
                         .getOrDefault("Abhi jawab nahi mil raha, thodi der baad try karo")
