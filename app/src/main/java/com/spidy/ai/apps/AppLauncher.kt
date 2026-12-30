@@ -15,7 +15,8 @@ object AppLauncher {
     )
 
     private val targets = listOf(
-        Target(listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"), listOf("com.whatsapp")),
+        Target(listOf("whatsapp business", "whatsapp biz", "व्हाट्सएप बिजनेस"), listOf("com.whatsapp.w4b")),
+        Target(listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"), listOf("com.whatsapp", "com.whatsapp.w4b")),
         Target(listOf("instagram", "insta", "इंस्टाग्राम"), listOf("com.instagram.android"), webUrl = "https://www.instagram.com"),
         Target(listOf("chrome", "क्रोम"), listOf("com.android.chrome"), webUrl = "https://www.google.com"),
         Target(listOf("youtube music", "यूट्यूब म्यूजिक"), listOf("com.google.android.apps.youtube.music"), webUrl = "https://music.youtube.com"),
@@ -29,7 +30,7 @@ object AppLauncher {
         "mera", "meri", "zara", "खोलो", "खोल"
     )
 
-    // Agar voice text app kholne ka command hai to reply text dega, warna null
+    // Agar text app kholne ka command hai to reply text dega, warna null (Gemini ko jaane dega)
     fun tryHandle(context: Context, text: String): String? {
         val q = text.lowercase().trim()
         if (q.isEmpty()) return null
