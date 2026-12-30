@@ -24,6 +24,7 @@ import java.util.Locale
 class SpidyVoice(context: Context, private val prefs: VoicePrefs,
     private val requireWake: Boolean = true
 ) {
+    private var awaitingCommand = false
 
     interface Listener {
         fun onListening()
@@ -255,6 +256,7 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
 
     private fun handleText(raw: String) {
         val text = raw.trim()
+        if (awaitingCommand) { awaitingCommand = false; if (text.isNotEmpty()) { post { listener?.onResult(text) }; return } }
         if (text.isEmpty()) {
             if (continuous) restartSoon() else post { listener?.onError("Kuch sunai nahi diya") }
             return
@@ -274,6 +276,7 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
                 .substring(match.first + match.second)
                 .trim(' ', ',', '.', '!', '?')
             if (command.isEmpty()) {
+                awaitingCommand = true
                 if (continuous) restartSoon()
                 return
             }
