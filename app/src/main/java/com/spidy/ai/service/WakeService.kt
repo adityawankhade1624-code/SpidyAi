@@ -111,7 +111,14 @@ class WakeService : Service(), RecognitionListener {
         if (wake == null || PHRASES.none { hypothesis.contains(it) }) return
         stopWake()
         waitingForCommand = true
+        waitingForCommand = true
         voice?.speak("Haan Addie, bolo")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (waitingForCommand) {
+                waitingForCommand = false
+                v.startListening(continuousMode = false)
+            }
+        }, 2500)
     }
 
     override fun onPartialResult(hypothesis: String) {}
