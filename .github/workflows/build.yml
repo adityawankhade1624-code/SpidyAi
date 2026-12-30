@@ -1,6 +1,3 @@
-cd ~/projects/SpidyAI
-mkdir -p .github/workflows
-cat > .github/workflows/build.yml << 'EOF'
 name: Build APK
 on:
   push:
