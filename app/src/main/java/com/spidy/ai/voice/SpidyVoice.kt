@@ -13,7 +13,9 @@ import android.speech.tts.UtteranceProgressListener
 import com.spidy.ai.data.VoicePrefs
 import java.util.Locale
 
-class SpidyVoice(context: Context, private val prefs: VoicePrefs) {
+class SpidyVoice(context: Context, private val prefs: VoicePrefs,
+    private val requireWake: Boolean = true
+) {
 
     interface Listener {
         fun onListening()
@@ -154,7 +156,7 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs) {
             if (continuous) restartSoon() else post { listener?.onError("Kuch sunai nahi diya") }
             return
         }
-        if (prefs.wakeWordMode) {
+        if (requireWake && prefs.wakeWordMode) {
             val lower = text.lowercase(Locale.ROOT)
             val match = listOf("spidy", "spidey", "speedy", "स्पाइडी", "स्पाईडी", "स्पाइडर", "स्पीडी")
                 .firstNotNullOfOrNull { word ->

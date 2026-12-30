@@ -1,6 +1,8 @@
 package com.spidy.ai.ui.voice
 
 import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +36,7 @@ import androidx.core.content.ContextCompat
 import com.spidy.ai.data.GeminiClient
 import com.spidy.ai.data.SecureStore
 import com.spidy.ai.data.VoicePrefs
+import com.spidy.ai.service.WakeService
 import com.spidy.ai.voice.SpidyVoice
 import kotlinx.coroutines.launch
 
@@ -136,6 +139,27 @@ fun VoiceScreen(store: SecureStore, prefs: VoicePrefs) {
         }
     }
 
+    var background by remember { mutableStateOf(WakeService.running) }
+
+    fun startBackground() {
+        voice.stopListening()
+        listening = false
+        wakeMode = false
+        prefs.wakeWordMode = false
+        ContextCompat.startForegroundService(
+            context,
+            Intent(context, WakeService::class.java).setAction(WakeService.START)
+        )
+        background = true
+    }
+
+    val backgroundPermissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true) startBackground()
+        else status = "Mic permission chahiye"
+    }
+
     DisposableEffect(Unit) {
         onDispose { voice.release() }
     }
@@ -166,6 +190,23 @@ fun VoiceScreen(store: SecureStore, prefs: VoicePrefs) {
                     if (!checked) {
                         voice.stopListening()
                         listening = false
+                    }
+                }
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Background Hey Spidy (app band ho tab bhi)", modifier = Modifier.weight(1f))
+            Switch(
+                checked = background,
+                onCheckedChange = { on ->
+                    if (on) {
+                        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                        if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+                        backgroundPermissions.launch(needed.toTypedArray())
+                    } else {
+                        context.stopService(Intent(context, WakeService::class.java))
+                        background = false
                     }
                 }
             )
