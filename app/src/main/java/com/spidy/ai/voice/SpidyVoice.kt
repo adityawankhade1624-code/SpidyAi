@@ -155,13 +155,18 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs) {
             return
         }
         if (prefs.wakeWordMode) {
-            val index = text.lowercase(Locale.ROOT).indexOf("spidy")
-            if (index < 0) {
+            val lower = text.lowercase(Locale.ROOT)
+            val match = listOf("spidy", "spidey", "speedy", "स्पाइडी", "स्पाईडी", "स्पाइडर", "स्पीडी")
+                .firstNotNullOfOrNull { word ->
+                    val at = lower.indexOf(word)
+                    if (at >= 0) at to word.length else null
+                }
+            if (match == null) {
                 if (continuous) restartSoon()
                 return
             }
             val command = text
-                .substring(index + "spidy".length)
+                .substring(match.first + match.second)
                 .trim(' ', ',', '.', '!', '?')
             if (command.isEmpty()) {
                 if (continuous) restartSoon()
