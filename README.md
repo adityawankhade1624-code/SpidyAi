@@ -1,4 +1,4 @@
-# SPIDY AI - Phase 1
+# SPIDY AI - Phase 1 2 
 
 Project structure, theme, navigation and Home UI. No Gemini or voice yet.
 
