@@ -85,7 +85,16 @@ object AppLauncher {
 
     private fun launch(context: Context, intent: Intent) {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        if (context !is Activity && android.provider.Settings.canDrawOverlays(context)) {
+            return try {
+                context.startActivity(intent)
+                "$label khol raha hoon"
+            } catch (e: Exception) {
+                "$label nahi khul paya: ${e.message}"
+            }
+        })
         }, 2500)
     }
 }
