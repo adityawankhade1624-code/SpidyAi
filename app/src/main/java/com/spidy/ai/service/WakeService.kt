@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.spidy.ai.data.GeminiClient
 import com.spidy.ai.data.SecureStore
 import com.spidy.ai.data.VoicePrefs
@@ -25,10 +27,11 @@ import org.vosk.android.StorageService
 class WakeService : Service(), RecognitionListener {
 
     private val scope = MainScope()
+    private val main = Handler(Looper.getMainLooper())
     private var model: Model? = null
-    private var recognizer: Recognizer? = null
     private var wake: SpeechService? = null
     private var voice: SpidyVoice? = null
+    private var store: SecureStore? = null
     private var waitingForCommand = false
     private var destroyed = false
 
@@ -62,37 +65,39 @@ class WakeService : Service(), RecognitionListener {
     }
 
     private fun setupVoice() {
+        val s = SecureStore(this)
+        store = s
         val v = SpidyVoice(this, VoicePrefs(this), requireWake = false)
-        val store = SecureStore(this)
         v.listener = object : SpidyVoice.Listener {
             override fun onListening() {}
             override fun onSpeakingStart() {}
             override fun onResult(text: String) {
                 scope.launch {
-                    val reply = GeminiClient.ask(store.apiKey, store.model, text)
+                    val reply = GeminiClient.ask(s.apiKey, s.model, text)
                         .getOrDefault("Abhi jawab nahi mil raha, thodi der baad try karo")
-                    v.speak(reply)
+                    voice?.speak(reply)
                 }
             }
             override fun onSpeakingDone() {
                 if (waitingForCommand) {
-                    waitingForCommand = false
-                    v.startListening(continuousMode = false)
+                    startCommand()
                 } else {
                     listenForWake()
                 }
             }
-            override fun onError(message: String) = listenForWake()
+            override fun onError(message: String) {
+                waitingForCommand = false
+                listenForWake()
+            }
         }
         voice = v
     }
 
     private fun listenForWake() {
         val m = model ?: return
-        if (destroyed || wake != null) return
+        if (destroyed || wake != null || waitingForCommand) return
         try {
             val r = Recognizer(m, 16000f, GRAMMAR)
-            recognizer = r
             wake = SpeechService(r, 16000f).also { it.startListening(this) }
         } catch (e: Exception) {
             stopSelf()
@@ -100,28 +105,35 @@ class WakeService : Service(), RecognitionListener {
     }
 
     private fun stopWake() {
-        wake?.stop()
         wake?.shutdown()
         wake = null
-        recognizer?.close()
-        recognizer = null
+    }
+
+    // Wake word mil gaya: wake listener band karo, "Haan Addie" bolo, phir command suno
+    private fun onWakeDetected(hypothesis: String) {
+        if (wake == null || waitingForCommand) return
+        if (PHRASES.none { hypothesis.contains(it) }) return
+        stopWake()
+        waitingForCommand = true
+        voice?.speak("Haan Addie, bolo")
+        // Backup: agar TTS ka onSpeakingDone na aaye to bhi command mic khul jaye
+        main.postDelayed({ startCommand() }, 3000)
+    }
+
+    private fun startCommand() {
+        if (!waitingForCommand) return
+        waitingForCommand = false
+        voice?.startListening(continuousMode = false)
+    }
+
+    override fun onPartialResult(hypothesis: String) {
+        onWakeDetected(hypothesis)
     }
 
     override fun onResult(hypothesis: String) {
-        if (wake == null || PHRASES.none { hypothesis.contains(it) }) return
-        stopWake()
-        waitingForCommand = true
-        waitingForCommand = true
-        voice?.speak("Haan Addie, bolo")
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (waitingForCommand) {
-                waitingForCommand = false
-                v.startListening(continuousMode = false)
-            }
-        }, 2500)
+        onWakeDetected(hypothesis)
     }
 
-    override fun onPartialResult(hypothesis: String) {}
     override fun onFinalResult(hypothesis: String) {}
     override fun onTimeout() {}
     override fun onError(exception: Exception) = stopSelf()
@@ -147,6 +159,7 @@ class WakeService : Service(), RecognitionListener {
         destroyed = true
         running = false
         scope.cancel()
+        main.removeCallbacksAndMessages(null)
         stopWake()
         voice?.release()
         model?.close()
