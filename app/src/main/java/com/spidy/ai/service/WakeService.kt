@@ -79,6 +79,10 @@ class WakeService : Service(), RecognitionListener {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             logCrash("uncaught on ${t.name}", e)
+            if (t.name.contains("Recognizer") || e.stackTrace.any { it.className.startsWith("org.vosk") }) {
+                main.post { wake = null; listenForWake() }
+                return@setDefaultUncaughtExceptionHandler
+            }
             prev?.uncaughtException(t, e)
         }
     }
