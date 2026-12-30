@@ -84,6 +84,8 @@ object AppLauncher {
     }
 
     private fun launch(context: Context, intent: Intent) {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, 2500)
     }
 }
