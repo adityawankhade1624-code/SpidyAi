@@ -2,6 +2,14 @@ package com.spidy.ai.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.util.Base64
+import com.spidy.ai.data.SecureStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +40,8 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
     private var ttsReady = false
     private var continuous = false
     private var recognizer: SpeechRecognizer? = null
+    private var player: MediaPlayer? = null
+    @Volatile private var speakId = 0
 
     private val tts: TextToSpeech = TextToSpeech(appContext) { status ->
         ttsReady = status == TextToSpeech.SUCCESS
@@ -67,7 +77,98 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
         tts.setPitch(prefs.pitch)
     }
 
+    // Gemini ki human awaaz; kuch bhi fail ho to phone wali awaaz
     fun speak(text: String) {
+        stopSpeaking()
+        val id = speakId
+        val key = SecureStore(appContext).apiKey
+        if (key.isBlank()) {
+            speakWithPhone(text)
+            return
+        }
+        Thread {
+            val file = runCatching { fetchSpeech(key, text) }.getOrNull()
+            post {
+                if (id != speakId) file?.delete()
+                else if (file == null) speakWithPhone(text)
+                else play(file, text, id)
+            }
+        }.start()
+    }
+
+    private fun fetchSpeech(key: String, text: String): File {
+        val conn = URL(TTS_URL).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 20_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", key)
+
+            val part = JSONObject()
+                .put("text", text)
+                .put("speech_metadata", JSONObject().put("style", STYLE))
+            val body = JSONObject()
+                .put("contents", JSONArray().put(JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(part))))
+                .put("generationConfig", JSONObject()
+                    .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put("speechConfig", JSONObject()
+                        .put("voiceConfig", JSONObject().put("voice", VOICE))))
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+
+            check(conn.responseCode in 200..299) { "TTS HTTP ${conn.responseCode}" }
+            val raw = conn.inputStream.bufferedReader().use { it.readText() }
+            val data = JSONObject(raw)
+                .getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
+                .getJSONObject("inlineData").getString("data")
+            val file = File.createTempFile("spidy", ".wav", appContext.cacheDir)
+            file.writeBytes(Base64.decode(data, Base64.DEFAULT))
+            return file
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun play(file: File, text: String, id: Int) {
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            mp.setDataSource(file.absolutePath)
+            mp.setOnCompletionListener {
+                file.delete()
+                if (id == speakId) {
+                    releasePlayer()
+                    listener?.onSpeakingDone()
+                }
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                file.delete()
+                if (id == speakId) {
+                    releasePlayer()
+                    speakWithPhone(text)
+                }
+                true
+            }
+            mp.prepare()
+            mp.start()
+            listener?.onSpeakingStart()
+        } catch (e: Exception) {
+            file.delete()
+            releasePlayer()
+            speakWithPhone(text)
+        }
+    }
+
+    private fun releasePlayer() {
+        player?.release()
+        player = null
+    }
+
+    private fun speakWithPhone(text: String) {
         if (!ttsReady) {
             post { listener?.onError("Voice engine abhi ready nahi hai") }
             return
@@ -77,6 +178,8 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
     }
 
     fun stopSpeaking() {
+        speakId++
+        releasePlayer()
         tts.stop()
     }
 
@@ -105,7 +208,7 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
         continuous = false
         recognizer?.destroy()
         recognizer = null
-        tts.stop()
+        stopSpeaking()
         tts.shutdown()
     }
 
@@ -192,5 +295,11 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mic permission nahi hai"
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy hai, thodi der baad try karo"
         else -> "Voice error ($error)"
+    }
+
+    private companion object {
+        const val TTS_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent"
+        const val VOICE = "Puck"
+        const val STYLE = "playful, energetic and friendly, casual Hinglish conversation"
     }
 }
