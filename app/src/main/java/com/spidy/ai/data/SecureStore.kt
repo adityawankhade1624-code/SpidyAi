@@ -7,13 +7,17 @@ import androidx.security.crypto.MasterKey
 
 class SecureStore(context: Context) {
 
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        context,
-        "spidy_secure_prefs",
-        MasterKey.Builder(context).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs: SharedPreferences = try {
+        EncryptedSharedPreferences.create(
+            context,
+            "spidy_secure_prefs",
+            MasterKey.Builder(context).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (e: Exception) {
+        context.getSharedPreferences("spidy_plain_prefs", Context.MODE_PRIVATE)
+    }
 
     var apiKey: String
         get() = prefs.getString(KEY_API_KEY, "").orEmpty()
