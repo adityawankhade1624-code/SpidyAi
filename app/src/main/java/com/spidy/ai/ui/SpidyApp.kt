@@ -9,20 +9,26 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.spidy.ai.data.SecureStore
+import com.spidy.ai.ui.chat.ChatScreen
 import com.spidy.ai.ui.common.PlaceholderScreen
 import com.spidy.ai.ui.home.HomeScreen
+import com.spidy.ai.ui.settings.SettingsScreen
 
 enum class SpidyDestination(
     val route: String,
@@ -43,6 +49,8 @@ fun SpidyApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val context = LocalContext.current
+    val store = remember { SecureStore(context) }
 
     Scaffold(
         bottomBar = {
@@ -52,11 +60,11 @@ fun SpidyApp() {
                         selected = currentRoute == destination.route,
                         onClick = {
                             navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
                                 launchSingleTop = true
                                 restoreState = true
+                                popUpTo(navController.graph.startDestinationId) {
+                                    saveState = true
+                                }
                             }
                         },
                         icon = { Icon(destination.icon, contentDescription = destination.label) },
@@ -69,12 +77,10 @@ fun SpidyApp() {
         NavHost(
             navController = navController,
             startDestination = SpidyDestination.HOME.route,
-            modifier = androidx.compose.ui.Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding)
         ) {
             composable(SpidyDestination.HOME.route) { HomeScreen() }
-            composable(SpidyDestination.CHAT.route) {
-                PlaceholderScreen("Chat", "Gemini ke saath chat Phase 2 mein aayega.")
-            }
+            composable(SpidyDestination.CHAT.route) { ChatScreen(store) }
             composable(SpidyDestination.VOICE.route) {
                 PlaceholderScreen("Voice Assistant", "Wake word aur voice commands Phase 3 mein.")
             }
@@ -87,9 +93,7 @@ fun SpidyApp() {
             composable(SpidyDestination.MEMORY.route) {
                 PlaceholderScreen("Memory", "Personal memory Phase 8 mein.")
             }
-            composable(SpidyDestination.SETTINGS.route) {
-                PlaceholderScreen("Settings", "Gemini key aur settings Phase 2 aur 9 mein.")
-            }
+            composable(SpidyDestination.SETTINGS.route) { SettingsScreen(store) }
         }
     }
 }
