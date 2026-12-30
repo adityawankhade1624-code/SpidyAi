@@ -1,11 +1,18 @@
 package com.spidy.ai.apps
 
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 
 object AppLauncher {
+
+    private const val CHANNEL = "spidy_actions"
 
     private class Target(
         val names: List<String>,
@@ -30,7 +37,6 @@ object AppLauncher {
         "mera", "meri", "zara", "खोलो", "खोल"
     )
 
-    // Agar text app kholne ka command hai to reply text dega, warna null (Gemini ko jaane dega)
     fun tryHandle(context: Context, text: String): String? {
         val q = text.lowercase().trim()
         if (q.isEmpty()) return null
@@ -54,47 +60,63 @@ object AppLauncher {
 
         if (target != null) {
             if (target.settings) {
-                launch(context, Intent(Settings.ACTION_SETTINGS))
-                return "Settings khol raha hoon"
+                return openIntent(context, Intent(Settings.ACTION_SETTINGS), "Settings")
             }
             for (pkg in target.packages) {
-                val intent = pm.getLaunchIntentForPackage(pkg)
-                if (intent != null) {
-                    launch(context, intent)
-                    return "${target.names.first()} khol raha hoon"
-                }
+                val intent = pm.getLaunchIntentForPackage(pkg) ?: continue
+                return openIntent(context, intent, target.names.first())
             }
             val url = target.webUrl
             if (url != null) {
-                launch(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                return "App nahi mila, browser mein khol raha hoon"
+                return openIntent(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), target.names.first())
             }
-            return "${target.names.first()} app is phone mein nahi mila"
+            return "${target.names.first()} phone mein nahi mila"
         }
 
-        // Baaki sab installed apps: label ke naam se dhoondho
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val match = pm.queryIntentActivities(launcher, 0).firstOrNull {
             it.loadLabel(pm).toString().lowercase().contains(name)
-        } ?: return "Ye app phone mein nahi mila"
+        } ?: return "\"$name\" naam ka app mujhe dikha hi nahi"
+        val label = match.loadLabel(pm).toString()
         val intent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
-            ?: return "Ye app abhi nahi khul sakta"
-        launch(context, intent)
-        return "${match.loadLabel(pm)} khol raha hoon"
+            ?: return "$label abhi nahi khul sakta"
+        return openIntent(context, intent, label)
     }
 
-    private fun launch(context: Context, intent: Intent) {
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun openIntent(context: Context, intent: Intent, label: String): String {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-        if (context !is Activity && android.provider.Settings.canDrawOverlays(context)) {
+        // Chat screen se, ya overlay permission hone par background se seedha khulega
+        if (context is Activity || Settings.canDrawOverlays(context)) {
             return try {
                 context.startActivity(intent)
                 "$label khol raha hoon"
             } catch (e: Exception) {
                 "$label nahi khul paya: ${e.message}"
             }
-        })
-        }, 2500)
+        }
+
+        // Permission nahi hai to tap wali notification
+        return try {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "SPIDY actions", NotificationManager.IMPORTANCE_HIGH)
+            )
+            val pi = PendingIntent.getActivity(
+                context, label.hashCode(), intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val n = Notification.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_menu_send)
+                .setContentTitle("$label kholo")
+                .setContentText("Tap karo, $label khul jayega")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(label.hashCode(), n)
+            "$label ka notification bheja, usko tap karo"
+        } catch (e: Exception) {
+            "$label nahi khul paya: ${e.message}"
+        }
     }
 }
