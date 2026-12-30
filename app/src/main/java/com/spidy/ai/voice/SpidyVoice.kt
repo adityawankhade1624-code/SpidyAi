@@ -300,6 +300,6 @@ class SpidyVoice(context: Context, private val prefs: VoicePrefs,
     private companion object {
         const val TTS_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent"
         const val VOICE = "Puck"
-        const val STYLE = "playful, energetic and friendly, casual Hinglish conversation"
+        const val STYLE = "young teenage boy superhero, light high voice, very fast, excited, witty and friendly, casual Hindi"
     }
 }
