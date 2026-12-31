@@ -40,7 +40,7 @@ object AppLauncher {
 
     fun tryHandle(context: Context, text: String): String? {
         val q = text.lowercase().trim()
-        if (q.contains("tap test") || q.contains("click")) {
+        if (listOf("tap test", "click", "screen par tap", "screen pe tap", "screen par click", "screen pe click", "tap karo", "click karo").any { q.contains(it) }) {
             return if (SpidyAccessibilityService.tapCenter()) "Tap kar diya" else "Accessibility service on nahi hai"
         }
         if (q.isEmpty()) return null
