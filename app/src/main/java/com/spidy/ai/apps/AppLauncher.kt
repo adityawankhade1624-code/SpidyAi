@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import com.spidy.ai.access.SpidyAccessibilityService
 
 object AppLauncher {
 
@@ -39,6 +40,9 @@ object AppLauncher {
 
     fun tryHandle(context: Context, text: String): String? {
         val q = text.lowercase().trim()
+        if (q.contains("tap test")) {
+            return if (SpidyAccessibilityService.tapCenter()) "Tap kar diya" else "Accessibility service on nahi hai"
+        }
         if (q.isEmpty()) return null
         if (openWords.none { q.contains(it) }) return null
         val cleaned = fillerWords
